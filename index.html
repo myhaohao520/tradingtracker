@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trading Tracker | Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <style>
+        body { background-color: #121212; color: #e0e0e0; font-family: sans-serif; }
+        .card { background-color: #1e1e1e; border-radius: 12px; border: 1px solid #2a2a2a; }
+        .input-dark { background-color: #2a2a2a; border: 1px solid #3a3a3a; color: white; border-radius: 6px; }
+        .btn-yellow { background-color: #facc15; color: black; font-weight: bold; transition: all 0.2s; }
+        .btn-yellow:hover { background-color: #eab308; transform: translateY(-1px); }
+        .btn-outline { border: 1px solid #3a3a3a; background: transparent; color: #a1a1aa; }
+        .btn-outline:hover { background: #2a2a2a; color: white; }
+    </style>
+</head>
+<body class="p-4 md:p-8" x-data="tracker()">
+
+    <div class="max-w-4xl mx-auto">
+        <div class="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
+            <div>
+                <div class="flex items-center gap-3 mb-1">
+                    <span class="text-3xl">📈</span>
+                    <h1 class="text-4xl font-bold tracking-tight text-white">Trading Tracker</h1>
+                </div>
+                <div class="flex items-center gap-4 text-gray-400">
+                    <select x-model="selectedYear" class="input-dark p-1 text-sm outline-none cursor-pointer">
+                        <template x-for="year in years" :key="year">
+                            <option :value="year" x-text="year"></option>
+                        </template>
+                    </select>
+                    <span>— Performance Journal</span>
+                </div>
+            </div>
+            
+            <div class="flex gap-2">
+                <button @click="exportData()" class="btn-outline px-4 py-2 rounded-md text-xs font-semibold">
+                    Backup JSON
+                </button>
+                <label class="btn-outline px-4 py-2 rounded-md text-xs font-semibold cursor-pointer">
+                    Import
+                    <input type="file" class="hidden" @change="importData($event)">
+                </label>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+            <div class="card p-4">
+                <p class="text-gray-500 text-xs font-bold uppercase tracking-wider mb-1">Year P&L</p>
+                <p class="text-2xl font-bold" :class="getYearPnL() >= 0 ? 'text-green-500' : 'text-red-500'" 
+                   x-text="'$' + getYearPnL().toLocaleString(undefined, {minimumFractionDigits: 2})"></p>
+            </div>
+            <div class="card p-4">
+                <p class="text-gray-500 text-xs font-bold uppercase tracking-wider mb-1">Total Trades</p>
+                <p class="text-2xl font-bold text-white" x-text="getTotalTrades()"></p>
+            </div>
+            <div class="card p-4">
+                <p class="text-gray-500 text-xs font-bold uppercase tracking-wider mb-1">Best Month</p>
+                <p class="text-green-500 font-bold text-lg" x-text="getBestMonth() || '—'"></p>
+            </div>
+            <div class="card p-4">
+                <p class="text-gray-500 text-xs font-bold uppercase tracking-wider mb-1">Worst Month</p>
+                <p class="text-red-500 font-bold text-lg" x-text="getWorstMonth() || '—'"></p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-4 md:grid-cols-6 gap-2 mb-8">
+            <template x-for="(m, index) in months" :key="m">
+                <button 
+                    @click="selectedMonth = index"
+                    class="py-2 rounded-md text-sm font-medium transition"
+                    :class="selectedMonth === index ? 'btn-yellow' : 'bg-[#1e1e1e] border border-[#2a2a2a] text-gray-400 hover:border-gray-500'"
+                    x-text="m">
+                </button>
+            </template>
+        </div>
+
+        <div class="mb-6 flex items-center justify-between">
+            <div class="flex items-center gap-4">
+                <h2 class="text-2xl font-bold text-white" x-text="months[selectedMonth] + ' ' + selectedYear"></h2>
+                <span class="bg-green-500/10 text-green-500 border border-green-500/20 px-3 py-1 rounded-full text-xs font-bold" 
+                      x-text="'$' + getMonthPnL().toFixed(2) + ' total'"></span>
+            </div>
+        </div>
+
+        <template x-for="week in [1, 2, 3, 4]" :key="week">
+            <div class="mb-10">
+                <h3 class="text-gray-500 text-[10px] font-black tracking-[0.2em] uppercase mb-4 pl-1" x-text="'Week ' + week"></h3>
+                
+                <div class="grid grid-cols-4 gap-4 text-[10px] text-gray-600 font-bold mb-2 px-3 uppercase tracking-widest">
+                    <div>Ticker</div>
+                    <div>P&L</div>
+                    <div>Type</div>
+                    <div class="text-right">Action</div>
+                </div>
+
+                <template x-for="(trade, index) in getTrades(week)" :key="index">
+                    <div class="grid grid-cols-4 gap-4 mb-2 bg-[#1a1a1a] p-3 rounded-lg border border-[#252525]">
+                        <div class="text-sm font-bold text-white self-center" x-text="trade.ticker"></div>
+                        <div class="text-sm font-mono self-center" :class="trade.pnl >= 0 ? 'text-green-400' : 'text-red-400'" 
+                             x-text="(trade.pnl >= 0 ? '+' : '') + trade.pnl.toFixed(2)"></div>
+                        <div class="text-[10px] self-center bg-[#2a2a2a] w-fit px-2 py-1 rounded text-gray-400 font-bold" x-text="trade.type"></div>
+                        <div class="text-right">
+                            <button @click="removeTrade(week, index)" class="text-red-900 hover:text-red-500 text-xs transition">Delete</button>
+                        </div>
+                    </div>
+                </template>
+
+                <div class="grid grid-cols-4 gap-3 mt-3 bg-[#1e1e1e]/50 p-2 rounded-lg border border-dashed border-[#333]">
+                    <input type="text" x-model="forms[week].ticker" placeholder="e.g. BTC" class="input-dark p-2 text-sm uppercase placeholder:text-gray-700 outline-none focus:border-yellow-500/50">
+                    <input type="number" x-model="forms[week].pnl" placeholder="0.00" class="input-dark p-2 text-sm placeholder:text-gray-700 outline-none focus:border-yellow-500/50">
+                    <select x-model="forms[week].type" class="input-dark p-2 text-sm outline-none cursor-pointer">
+                        <option value="STOCK">STOCK</option>
+                        <option value="OPTION">OPTION</option>
+                        <option value="CRYPTO">CRYPTO</option>
+                        <option value="FOREX">FOREX</option>
+                    </select>
+                    <button @click="addTrade(week)" class="btn-yellow rounded-md p-2 text-xs uppercase tracking-tighter">Add Trade</button>
+                </div>
+            </div>
+        </template>
+
+        <div class="card p-6 mt-12 bg-gradient-to-br from-[#1e1e1e] to-[#161616]">
+            <p class="text-sm font-bold text-gray-400 mb-4 flex items-center gap-2">
+                <span>📝</span> Monthly Strategy & Reflections
+            </p>
+            <textarea 
+                class="w-full bg-[#121212] border border-[#2a2a2a] rounded-lg p-4 text-gray-300 placeholder-gray-700 h-32 focus:border-yellow-500/30 outline-none transition" 
+                :placeholder="'How was your performance in ' + months[selectedMonth] + '?'"
+                x-model="notes[selectedYear][selectedMonth]"></textarea>
+        </div>
+        
+        <p class="text-center text-gray-600 text-[10px] mt-12 mb-8 tracking-widest uppercase">
+            Designed for GitHub Pages • Data stored locally
+        </p>
+    </div>
+
+    <script>
+        function tracker() {
+            return {
+                years: [2024, 2025, 2026, 2027, 2028, 2029, 2030],
+                months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+                selectedYear: 2026,
+                selectedMonth: new Date().getMonth(),
+                
+                data: JSON.parse(localStorage.getItem('tradeData')) || {},
+                notes: JSON.parse(localStorage.getItem('tradeNotes')) || {},
+
+                forms: {
+                    1: { ticker: '', pnl: '', type: 'STOCK' },
+                    2: { ticker: '', pnl: '', type: 'STOCK' },
+                    3: { ticker: '', pnl: '', type: 'STOCK' },
+                    4: { ticker: '', pnl: '', type: 'STOCK' }
+                },
+
+                init() {
+                    this.ensureYearExists();
+                    this.$watch('data', (val) => localStorage.setItem('tradeData', JSON.stringify(val)));
+                    this.$watch('notes', (val) => localStorage.setItem('tradeNotes', JSON.stringify(val)));
+                },
+
+                ensureYearExists() {
+                    if (!this.data[this.selectedYear]) {
+                        this.data[this.selectedYear] = Array.from({ length: 12 }, () => ({ 1: [], 2: [], 3: [], 4: [] }));
+                    }
+                    if (!this.notes[this.selectedYear]) {
+                        this.notes[this.selectedYear] = Array(12).fill('');
+                    }
+                },
+
+                getTrades(week) {
+                    this.ensureYearExists();
+                    return this.data[this.selectedYear][this.selectedMonth][week] || [];
+                },
+
+                addTrade(week) {
+                    const form = this.forms[week];
+                    if (!form.ticker || form.pnl === '') return;
+                    
+                    this.data[this.selectedYear][this.selectedMonth][week].push({
+                        ticker: form.ticker.toUpperCase(),
+                        pnl: parseFloat(form.pnl),
+                        type: form.type
+                    });
+
+                    form.ticker = '';
+                    form.pnl = '';
+                },
+
+                removeTrade(week, index) {
+                    this.data[this.selectedYear][this.selectedMonth][week].splice(index, 1);
+                },
+
+                getMonthPnL(monthIdx = this.selectedMonth) {
+                    if (!this.data[this.selectedYear] || !this.data[this.selectedYear][monthIdx]) return 0;
+                    const monthData = this.data[this.selectedYear][monthIdx];
+                    let total = 0;
+                    [1, 2, 3, 4].forEach(w => {
+                        (monthData[w] || []).forEach(t => total += t.pnl);
+                    });
+                    return total;
+                },
+
+                getYearPnL() {
+                    let total = 0;
+                    for (let i = 0; i < 12; i++) {
+                        total += this.getMonthPnL(i);
+                    }
+                    return total;
+                },
+
+                getTotalTrades() {
+                    let count = 0;
+                    const yearData = this.data[this.selectedYear];
+                    if (!yearData) return 0;
+                    yearData.forEach(m => {
+                        [1, 2, 3, 4].forEach(w => count += (m[w] || []).length);
+                    });
+                    return count;
+                },
+
+                getBestMonth() {
+                    let best = -Infinity;
+                    let month = '';
+                    this.months.forEach((m, i) => {
+                        const pnl = this.getMonthPnL(i);
+                        if (pnl > best && pnl > 0) { best = pnl; month = m; }
+                    });
+                    return month;
+                },
+
+                getWorstMonth() {
+                    let worst = Infinity;
+                    let month = '';
+                    this.months.forEach((m, i) => {
+                        const pnl = this.getMonthPnL(i);
+                        if (pnl < worst && pnl < 0) { worst = pnl; month = m; }
+                    });
+                    return month;
+                },
+
+                exportData() {
+                    const fullData = { trades: this.data, notes: this.notes };
+                    const blob = new Blob([JSON.stringify(fullData, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `trading-backup-${this.selectedYear}.json`;
+                    a.click();
+                },
+
+                importData(event) {
+                    const file = event.target.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        try {
+                            const imported = JSON.parse(e.target.result);
+                            if (imported.trades && imported.notes) {
+                                this.data = imported.trades;
+                                this.notes = imported.notes;
+                                alert('Data imported successfully!');
+                            }
+                        } catch (err) {
+                            alert('Invalid JSON file.');
+                        }
+                    };
+                    reader.readAsText(file);
+                }
+            }
+        }
+    </script>
+</body>
+</html>
